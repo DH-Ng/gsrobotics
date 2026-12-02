@@ -21,6 +21,8 @@ class ConfigModel(BaseModel):
     cmap_txt_path: str
     cmap_in_BGR_format: bool
     use_gpu: bool
+    mm_per_pixel: float = 0.0634
+    marker_gel: bool = False
 
 
 default_config = ConfigModel(
@@ -35,10 +37,10 @@ default_config = ConfigModel(
     pointcloud_enabled=True,
     pointcloud_window_scale=3,
     cv_image_stack_scale=1.5,
-    nn_model_path="./models/nnmini.pt",
+    nn_model_path="./models/nnmini.pth",
     cmap_txt_path="./cmap.txt",
     cmap_in_BGR_format=True,
-    use_gpu=False,
+    use_gpu=True,
 )
 
 

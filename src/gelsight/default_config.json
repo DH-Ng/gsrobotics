@@ -10,8 +10,10 @@
     "pointcloud_enabled": true,
     "pointcloud_window_scale": 3.0,
     "cv_image_stack_scale": 1.5,
-    "nn_model_path": "./models/nnmini.pt",
+    "nn_model_path": "./models/nnmini.pth",
     "cmap_txt_path": "./cmap.txt",
     "cmap_in_BGR_format": true,
-    "use_gpu": false
+    "use_gpu": true,
+    "mm_per_pixel": 0.0634,
+    "marker_gel": false
 }

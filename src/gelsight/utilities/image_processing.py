@@ -242,14 +242,14 @@ def interpolate_grad(image: np.ndarray, mask: np.ndarray) -> np.ndarray:
 
     # Create a new mask around the edge of the original mask
     dilated_mask = dilate(image=mask, kernel_size=3, iterations=2)
-    cv2.imshow("dilated_mask", dilated_mask)
+    # cv2.imshow("dilated_mask", dilated_mask)
 
     dilated_mask_bigger = dilate(image=mask, kernel_size=5, iterations=2)
-    cv2.imshow("dilated_mask_bigger", dilated_mask_bigger)
+    # cv2.imshow("dilated_mask_bigger", dilated_mask_bigger)
 
     mask_around = np.logical_and(dilated_mask_bigger > 0, dilated_mask == 0)
     test = mask_around.astype(np.uint8) * 255
-    cv2.imshow("mask_around sampling points", test)
+    # cv2.imshow("mask_around sampling points", test)
 
     # Identify coordinates region for interpolation
     mask_around_trim = mask_around == 1
@@ -319,7 +319,7 @@ def remove_area_with_inpainting(image, mask):
     # Create a new mask around the edge of the original mask
     dilated_mask = dilate(image=mask, kernel_size=3, iterations=2)
     dilated_mask = dilate(image=dilated_mask, kernel_size=3, iterations=2)
-    cv2.imshow("dilated_mask", dilated_mask)
+    # cv2.imshow("dilated_mask", dilated_mask)
 
     # mask_around = np.logical_and(dilated_mask_bigger > 0, dilated_mask == 0)
     # test = mask_around.astype(np.uint8) * 255
@@ -381,11 +381,11 @@ def remove_masked_area(
 
     gx_interpolate = remove_area_with_inpainting(gx.copy(), mask)
     gy_interpolate = remove_area_with_inpainting(gy.copy(), mask)
-    cv2.imshow("gx_orig ", gx)
-    cv2.imshow("gx_interpolated", gx_interpolate)
+    # cv2.imshow("gx_orig ", gx)
+    # cv2.imshow("gx_interpolated", gx_interpolate)
 
-    cv2.imshow("gy_orig ", gy)
-    cv2.imshow("gy_interpolated", gy_interpolate)
+    # cv2.imshow("gy_orig ", gy)
+    # cv2.imshow("gy_interpolated", gy_interpolate)
 
     return gx_interpolate, gy_interpolate
 

@@ -7,16 +7,17 @@ FULLWIDTH = 3280
 FULLHEIGHT = 2464
 
 # Image size and crop
-imgw = 640 
-imgh = 480 
+imgw = 640
+imgh = 480
 brd_frac = 0.15
+
 
 def show_image():
     counter = 0
     cam = GelSightMini(target_width=imgw, target_height=imgh, border_fraction=brd_frac)
 
     # Note: select_device() does not return a value, it configures the object internally
-    cam.select_device()
+    cam.select_device(2)
 
     start = datetime.datetime.now()
 
@@ -30,8 +31,7 @@ def show_image():
     fpsstr = "Calculating..."
 
     cam.start()
-    
-    print("Waiting for first frame...")
+
     while True:
         img = cam.update(1.0)
 
@@ -59,7 +59,8 @@ def show_image():
             break
 
     cv2.destroyAllWindows()
-    cam.stop() # Important to stop the background thread!
+    cam.stop()  # Important to stop the background thread!
+
 
 if __name__ == "__main__":
     show_image()

@@ -205,6 +205,55 @@ OpenCV functions.
 </table>
 
 
+## 3D Reconstruction
+
+`gelsight.utilities.reconstruction.Reconstruction3D` runs per pixel networks `(b, g, r, x, y) -> surface gradients`
+and returns height maps in mm. For gels **with markers** pass `marker_gel=True` (the markers are removed from the
+images; check them with `reconstruction.marker_mask`). Models trained for the earlier network of this package
+(e.g. `nnmini_orig.pt`) cannot be loaded.
+
+```python
+import cv2
+
+from gelsight.gelsightmini import GelSightMini
+from gelsight.utilities.reconstruction import Reconstruction3D
+
+cam = GelSightMini(target_width=320, target_height=240)
+cam.select_device(0)
+cam.start()
+reconstruction = Reconstruction3D(320, 240, net_path="models/nnmini.pth", mm_per_pixel=0.0634)  # your sensor's values
+while True:
+    image = cam.update(0)  # RGB
+    if image is None:
+        continue
+    # do not touch the sensor until reconstruction.ready
+    depth_mm, contact_mask, gradient_x, gradient_y = reconstruction.get_depthmap(cv2.cvtColor(image, cv2.COLOR_RGB2BGR))
+```
+
+`contact_mask` includes the deformed gel around an object. For an estimate of where the object touches:
+
+```python
+touching = reconstruction.get_contact_area(depth_mm, contact_mask)
+object_mm = np.where(touching, depth_mm, np.nan)  # unknown outside the contact
+```
+
+For the same contact outputs as the TacEx contact simulator (float32 images: `contact_depth` in mm, positive and 0
+outside of contacts; `contact_mask` 0 or 1):
+
+```python
+contact = reconstruction.get_contact_outputs(depth_mm, contact_mask)  # {"contact_depth": ..., "contact_mask": ...}
+```
+
+For many images at once (e.g. parallel simulation environments), `prepare_backgrounds` and
+`get_contact_outputs_batch` do the same on torch tensors, entirely on the GPU.
+
+Indentations have negative heights. `Visualize3D` plots heights in pixel units: pass it `depth_mm / mm_per_pixel`. The
+camera delivers the same frame until a new one arrives; for an average over distinct images during zeroing, wait for the
+camera's frame period between calls.
+
+The network, its input features and the background correction are adapted from
+[GelSight SDK (gs_sdk)](https://github.com/joehjhuang/gs_sdk) by Hung-Jui Huang and Ruihan Gao (GPL-3.0).
+
 ## GS Config
 
 Each of demo files uses **ConfigModel** class from config.py file that can be found in the root folder.
@@ -223,10 +272,10 @@ An example `default_config.json` can be found in the root folder.
   "pointcloud_enabled": true,
   "pointcloud_window_scale": 3.0,
   "cv_image_stack_scale": 1.5,
-  "nn_model_path": "./models/nnmini.pt",
+  "nn_model_path": "./models/nnmini.pth",
   "cmap_txt_path": "./cmap.txt",
   "cmap_in_BGR_format": true,
-  "use_gpu": false
+  "use_gpu": true
 }
 ```
 
@@ -257,6 +306,10 @@ An example `default_config.json` can be found in the root folder.
 **cmap_in_BGR_format**: `bool` -> Determines color format of the cmap used in demo_3d.py script.
 
 **use_gpu**: `bool` -> When enabled, GPU will be used (if available) for neural network model inference.
+
+**marker_gel**: `bool` -> The gel has markers: remove them from the images before the 3D reconstruction.
+
+**mm_per_pixel**: `float` -> Size of an image pixel on the gel, scales the reconstructed heights.
 
 
 For example, to run `demo_liveview.py` (assuming you are in the root folder) you need to type in terminal:

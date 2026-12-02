@@ -14,6 +14,10 @@ from gelsight.gelsightmini import GelSightMini
 from gelsight.utilities.logger import log_message
 
 
+# contact depth shown as white, `debug_vis_max_depth_mm` of the TacEx contact simulator
+CONTACT_MAX_DEPTH_MM = 1.0
+
+
 def UpdateView(
     image: np.ndarray,
     cam_stream: GelSightMini,
@@ -26,8 +30,10 @@ def UpdateView(
     # Compute depth map and gradients.
     depth_map, contact_mask, grad_x, grad_y = reconstruction.get_depthmap(
         image=image,
-        markers_threshold=(0, 70),  # (config.marker_mask_min, config.marker_mask_max),
     )
+    # the viewer and the color map expect heights in pixel units
+    reconstruction_depth_mm = depth_map
+    depth_map = depth_map / reconstruction.mm_per_pixel
 
     if visualizer3D:
         visualizer3D.update(depth_map)  # , gradient_x=grad_x, gradient_y=grad_y)
@@ -39,11 +45,19 @@ def UpdateView(
     depth_map_normalized = normalize_array(array=depth_map_trimmed, min_divider=10)
     depth_rgb = apply_cmap(data=depth_map_normalized, cmap=cmap)
 
-    # Convert masks to 8-bit grayscale.
-    contact_mask = (contact_mask * 255).astype(np.uint8)
-
-    # Convert grayscale images to 3-channel for stacking.
-    contact_mask_rgb = cv2.cvtColor(contact_mask, cv2.COLOR_GRAY2BGR)
+    # contact outputs as in TacEx, shown like its debug visualization
+    contact = reconstruction.get_contact_outputs(
+        reconstruction_depth_mm, contact_mask
+    )
+    contact_depth_gray = np.clip(
+        contact["contact_depth"] / CONTACT_MAX_DEPTH_MM, 0.0, 1.0
+    )
+    contact_depth_rgb = cv2.cvtColor(
+        (contact_depth_gray * 255).astype(np.uint8), cv2.COLOR_GRAY2BGR
+    )
+    contact_mask_rgb = cv2.cvtColor(
+        (contact["contact_mask"] * 255).astype(np.uint8), cv2.COLOR_GRAY2BGR
+    )
 
     # Apply labels above images
     frame_labeled = stack_label_above_image(
@@ -52,6 +66,9 @@ def UpdateView(
 
     depth_labeled = stack_label_above_image(depth_rgb, "Depth", 30)
     contact_mask_labeled = stack_label_above_image(contact_mask_rgb, "Contact Mask", 30)
+    contact_depth_labeled = stack_label_above_image(
+        contact_depth_rgb, "Contact Depth", 30
+    )
     # Increase spacing between images by adding black spacers
     spacing_size = 30
     horizontal_spacer = np.zeros(
@@ -63,6 +80,8 @@ def UpdateView(
             frame_labeled,
             horizontal_spacer,
             contact_mask_labeled,
+            horizontal_spacer,
+            contact_depth_labeled,
             horizontal_spacer,
             depth_labeled,
         )
@@ -86,12 +105,15 @@ def UpdateView(
 
 
 def View3D(config: ConfigModel):
-    WINDOW_TITLE = "Multi-View (Camera, Contact, Depth)"
+    WINDOW_TITLE = "Multi-View (Camera, Contact Mask, Contact Depth, Depth)"
 
     reconstruction = Reconstruction3D(
         image_width=config.camera_width,
         image_height=config.camera_height,
         use_gpu=config.use_gpu,  # Change to True if you want to use CUDA.
+        net_path=config.nn_model_path,
+        mm_per_pixel=config.mm_per_pixel,
+        marker_gel=config.marker_gel,
     )
 
     if config.pointcloud_enabled:

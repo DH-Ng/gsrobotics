@@ -1,95 +1,53 @@
+from functools import lru_cache
+
 import numpy as np
-from scipy import fftpack
-import math
+import torch
+import torch.nn.functional as F
 
 
-def poisson_dct_neumann(gx: np.ndarray, gy: np.ndarray) -> np.ndarray:
+def _dct_matrix(n: int, device: torch.device) -> torch.Tensor:
+    """Orthonormal DCT-II matrix (n, n)."""
+    k = torch.arange(n, dtype=torch.float64)[:, None]
+    matrix = torch.cos(torch.pi * k * (torch.arange(n, dtype=torch.float64) + 0.5) / n) * (2.0 / n) ** 0.5
+    matrix[0] /= 2.0**0.5
+    return matrix.float().to(device)
+
+
+@lru_cache(maxsize=8)
+def _precompute(height: int, width: int, device: torch.device):
+    """DCT matrices and eigenvalues of the Laplacian."""
+    angle_y = torch.pi * torch.arange(height, device=device) / height
+    angle_x = torch.pi * torch.arange(width, device=device) / width
+    eig = 2.0 * torch.cos(angle_x)[None, :] + 2.0 * torch.cos(angle_y)[:, None] - 4.0
+    eig[0, 0] = 1.0
+    return _dct_matrix(height, device), _dct_matrix(width, device), eig
+
+
+def poisson_dct_neumann(gx, gy):
     """
-    Perform 2D integration using a Poisson solver with non-homogeneous
-    Neuman boundary conditions.
+    Integrate gradients to a surface: least squares solution of the Poisson equation with Neumann boundary
+    conditions, solved with a DCT.
 
     Args:
-        gx (np.ndarray): x-direction gradient array
-        gy (np.ndarray): y-direction gradient array
+        gx (np.ndarray | torch.Tensor): gradient per pixel step along the columns, shape (..., H, W)
+        gy (np.ndarray | torch.Tensor): gradient per pixel step along the rows, shape (..., H, W)
 
     Returns:
-        np.ndarray: reconstructed depth map.
+        np.ndarray | torch.Tensor: surface with zero mean, in pixel units for dimensionless gradients. Tensors are
+        processed on their device and returned as tensor, arrays are processed on the CPU.
     """
-
-    # Ensure that gx and gy have the same shape.
     assert gx.shape == gy.shape, "gx and gy must have the same shape"
+    as_numpy = isinstance(gx, np.ndarray)
+    if as_numpy:
+        gx, gy = (torch.from_numpy(np.ascontiguousarray(g)).float() for g in (gx, gy))
+    rows, cols, eig = _precompute(gx.shape[-2], gx.shape[-1], gx.device)
 
-    # Get number of rows and columns.
-    num_rows, num_cols = gx.shape
+    # height differences between neighboring pixels
+    dx = 0.5 * (gx[..., :, 1:] + gx[..., :, :-1])
+    dy = 0.5 * (gy[..., 1:, :] + gy[..., :-1, :])
+    div = torch.diff(F.pad(dx, (1, 1)), dim=-1) + torch.diff(F.pad(dy, (0, 0, 1, 1)), dim=-2)
 
-    # Create index arrays for x-direction differentiation
-    next_col_ids = np.r_[1:num_cols, num_cols - 1]
-    prev_col_ids = np.r_[0 : num_cols - 1, num_cols - 2]
-
-    # Compute differences for x direction
-    gxx = gx[:, next_col_ids] - gx[:, prev_col_ids]
-
-    # Create index arrays for y-direction differentiation
-    next_row_ids = np.r_[1:num_rows, num_rows - 1]
-    prev_row_ids = np.r_[0 : num_rows - 1, num_rows - 2]
-
-    # Compute differences for y direction
-    gyy = gy[next_row_ids, :] - gy[prev_row_ids, :]
-
-    # Calculate divergence (Right hand side of Poisson equation)
-    div = gxx + gyy
-
-    ### Right hand side of the boundary condition
-    b = np.zeros(gx.shape)
-    # Top boundary without corners
-    b[0, 1:-1] = -gy[0, 1:-1]
-    # Bottom boundary without corners
-    b[-1, 1:-1] = gy[-1, 1:-1]
-    # Left boundary without corners
-    b[1:-1, 0] = -gx[1:-1, 0]
-    # Right boundary without corners
-    b[1:-1, -1] = gx[1:-1, -1]
-
-    # constant factors
-    factor = np.sqrt(2)
-    factor_inv = 1 / factor
-
-    # Corner adjustmets with normalization factor
-    b[0, 0] = factor_inv * (-gy[0, 0] - gx[0, 0])
-    b[0, -1] = factor_inv * (-gy[0, -1] + gx[0, -1])
-    b[-1, 0] = factor_inv * (gy[-1, 0] - gx[-1, 0])
-    b[-1, -1] = factor_inv * (gy[-1, -1] + gx[-1, -1])
-
-    # Adjust divergence 'div' at boundaries to take into account correction 'b'
-    div[0, 1:-1] -= b[0, 1:-1]
-    div[-1, 1:-1] -= b[-1, 1:-1]
-    div[1:-1, 0] -= b[1:-1, 0]
-    div[1:-1, -1] -= b[1:-1, -1]
-
-    # Apply scaling factor to boudnary corners
-    div[0, 0] -= factor * b[0, 0]
-    div[0, -1] -= factor * b[0, -1]
-    div[-1, 0] -= factor * b[-1, 0]
-    div[-1, -1] -= factor * b[-1, -1]
-
-    # Convert adjusted divergence 'f' to frequency space using DCT transfom.
-    div_dct = fftpack.dct(fftpack.dct(div, norm="ortho").T, norm="ortho").T
-
-    # Create the denominator corresponding to Laplacian operator eigenvalues
-    x, y = np.meshgrid(np.arange(1, div.shape[1] + 1), np.arange(1, div.shape[0] + 1))
-
-    denom = 4 * (
-        (np.sin(0.5 * math.pi * x / (div.shape[1]))) ** 2
-        + (np.sin(0.5 * math.pi * y / (div.shape[0]))) ** 2
-    )
-
-    # Solve in the frequency space
-    depth_dct = -div_dct / denom
-
-    # Apply Inverse DCT to trasnform back to spacial space.
-    depth = fftpack.idct(fftpack.idct(depth_dct, norm="ortho").T, norm="ortho").T
-
-    # Subtract mean to get centered depth around zero
-    depth -= depth.mean()
-
-    return depth
+    coeff = rows @ div @ cols.T / eig
+    coeff[..., 0, 0] = 0.0
+    surface = rows.T @ coeff @ cols
+    return surface.numpy() if as_numpy else surface
