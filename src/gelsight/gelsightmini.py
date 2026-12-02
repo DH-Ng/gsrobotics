@@ -117,6 +117,14 @@ class GelSightMini:
         self._frame_lock = threading.Lock()
         self._latest_raw_frame = None
 
+    def __enter__(self):
+        """ Allows the class to be used with the 'with' statement. """
+        return self
+    
+    def __exit__(self, exc_type, exc_val, exc_tb):
+        """ Automatically calls stop() when exiting the 'with' block. """
+        self.stop()
+
     def get_device_list(self) -> dict:
         return Camera.list_devices()
 
@@ -187,10 +195,11 @@ class GelSightMini:
     
     def _reconnect_camera(self) -> None:
         log_message("Attempting to reconnect camera...")
-        # IMPROVEMENT: Give the OS/USB bus significant time to release the handle
+        
         if self.camera:
             self.camera.release()
-        
+
+        # Give the OS/USB bus significant time to release the handle
         time.sleep(2.0) 
         try:
             self.select_device(self._device_idx, max_attempts=3, retry_delay=2.0)
@@ -199,7 +208,7 @@ class GelSightMini:
 
     def _capture_loop(self):
         """ Background thread to keep the USB buffer clear and capture latest frames. """
-        last_frame_time = time.time() # Add this line
+        last_frame_time = time.time()
         
         while self._running:
             if self.camera is not None:
@@ -260,6 +269,9 @@ class GelSightMini:
             self._capture_thread.join(timeout=1.0)
         if self.camera:
             self.camera.release()
+            self.camera = None
+
+        log_message("Camera resources released.")
 
     def start_recording(self, filepath: str = None) -> None:
         if not self.camera:

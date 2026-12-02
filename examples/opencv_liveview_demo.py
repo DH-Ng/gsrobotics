@@ -32,34 +32,35 @@ def show_image():
 
     cam.start()
 
-    while True:
-        img = cam.update(1.0)
-
-        if img is not None:
-            # Use the FPS calculated inside the GelSightMini class
-            fpsstr = f"{cam.fps:.1f} FPS"
-
-            imbgr = cv2.cvtColor(img, cv2.COLOR_RGB2BGR)
-            cv2.putText(
-                imbgr, fpsstr, org, font, fontScale, color, thickness, cv2.LINE_AA
-            )
-            cv2.imshow("frame_rgb", imbgr)
-        else:
-            # Optional: print a message if the camera is struggling to provide frames
-            # print("Waiting for frame...")
-            pass
-
-        if cv2.waitKey(1) == ord("q"):
-            end = datetime.datetime.now()
-            total_time = end - start
-            if counter > 0:
-                avg_time = total_time.total_seconds() / counter * 1000
-                fps = 1000 / avg_time
-                print(f"Avg Time: {avg_time:.2f}ms, Avg FPS: {fps:.2f}")
-            break
-
-    cv2.destroyAllWindows()
-    cam.stop()  # Important to stop the background thread!
+    with cam:
+        while True:
+            img = cam.update(1.0)
+    
+            if img is not None:
+                # Use the FPS calculated inside the GelSightMini class
+                fpsstr = f"{cam.fps:.1f} FPS"
+    
+                imbgr = cv2.cvtColor(img, cv2.COLOR_RGB2BGR)
+                cv2.putText(
+                    imbgr, fpsstr, org, font, fontScale, color, thickness, cv2.LINE_AA
+                )
+                cv2.imshow("frame_rgb", imbgr)
+            else:
+                # Optional: print a message if the camera is struggling to provide frames
+                # print("Waiting for frame...")
+                pass
+            
+            if cv2.waitKey(1) == ord("q"):
+                end = datetime.datetime.now()
+                total_time = end - start
+                if counter > 0:
+                    avg_time = total_time.total_seconds() / counter * 1000
+                    fps = 1000 / avg_time
+                    print(f"Avg Time: {avg_time:.2f}ms, Avg FPS: {fps:.2f}")
+                break
+            
+        cv2.destroyAllWindows()
+        cam.stop()  # Important to stop the background thread!
 
 
 if __name__ == "__main__":
