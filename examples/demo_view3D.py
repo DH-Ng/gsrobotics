@@ -140,7 +140,7 @@ def View3D(config: ConfigModel):
     devices = cam_stream.get_device_list()
     log_message(f"Available camera devices: {devices}")
     # For testing, select device index 0 (adjust if needed).
-    cam_stream.select_device(device_idx=1)  # config.default_camera_index
+    cam_stream.select_device() 
     cam_stream.start()
 
     # Main loop: capture frames, compute depth map, and update the 3D view.

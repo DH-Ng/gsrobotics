@@ -17,7 +17,7 @@ def show_image():
     cam = GelSightMini(target_width=imgw, target_height=imgh, border_fraction=brd_frac)
 
     # Note: select_device() does not return a value, it configures the object internally
-    cam.select_device(2)
+    cam.select_device()
 
     start = datetime.datetime.now()
 

@@ -185,12 +185,7 @@ def nearest_fill_via_distance_transform(
     distances, indices = distance_transform_edt(known == 0, return_indices=True)
 
     dist, _ = distance_transform_edt(known == 0, return_indices=True)
-    print(
-        "dist masked: min/max/mean",
-        dist[mask != 0].min(),
-        dist[mask != 0].max(),
-        dist[mask != 0].mean(),
-    )
+
 
     # indices is a tuple/array: first axis is row indices, second is col indices
     row_idx = indices[0]

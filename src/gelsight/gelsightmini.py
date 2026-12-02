@@ -11,7 +11,6 @@ import threading
 from typing import Optional
 from cv2.typing import MatLike
 
-# Keeping your original local imports
 from .utilities.logger import log_message
 from .utilities.image_processing import crop_and_resize
 
