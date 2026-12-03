@@ -8,11 +8,12 @@ import os
 import re
 import datetime
 import threading
-from typing import Optional
+from typing import Any, Optional
 from cv2.typing import MatLike
 
 from .utilities.logger import log_message
 from .utilities.image_processing import crop_and_resize
+
 
 class Camera:
     def __init__(self, device):
@@ -21,13 +22,13 @@ class Camera:
 
     def open(self) -> None:
         self.release()
-        
+
         # Explicitly set the backend for stability
         # Windows: CAP_DSHOW is generally more stable for UVC cameras
         # Linux: CAP_V4L2 is the standard
         os_name = platform.system()
         backend = cv2.CAP_DSHOW if os_name == "Windows" else cv2.CAP_V4L2
-        
+
         self.cap = cv2.VideoCapture(self.device, backend)
 
         if not self.cap.isOpened():
@@ -37,13 +38,13 @@ class Camera:
     def read_frame(self) -> MatLike:
         if self.cap is None or not self.cap.isOpened():
             raise RuntimeError("Camera is not open.")
-    
+
         for _ in range(3):
             ret, frame = self.cap.read()
             if ret and frame is not None:
                 return frame
-            time.sleep(0.02) # Reduced sleep for better responsiveness
-    
+            time.sleep(0.02)  # Reduced sleep for better responsiveness
+
         raise RuntimeError("Failed to read frame from device.")
 
     def release(self) -> None:
@@ -70,6 +71,7 @@ class Camera:
     @staticmethod
     def find_cameras_windows(camera_name):
         from pygrabber.dshow_graph import FilterGraph
+
         graph = FilterGraph()
         allcams = graph.get_input_devices()
         description = ""
@@ -118,11 +120,11 @@ class GelSightMini:
         self._latest_raw_frame = None
 
     def __enter__(self):
-        """ Allows the class to be used with the 'with' statement. """
+        """Allows the class to be used with the 'with' statement."""
         return self
-    
+
     def __exit__(self, exc_type, exc_val, exc_tb):
-        """ Automatically calls stop() when exiting the 'with' block. """
+        """Automatically calls stop() when exiting the 'with' block."""
         self.stop()
 
     def get_device_list(self) -> dict:
@@ -130,19 +132,54 @@ class GelSightMini:
 
     def select_device(
         self,
-        device_idx=None,
+        device_idx: int | None = None,
         max_attempts=5,
         retry_delay=1.0,
+        try_all_devices=True,
     ) -> None:
-        self._device_idx = device_idx
         self._device_selected = False
 
         if self.camera is not None:
             self.camera.release()
         self.camera = None
 
+        devices: dict[int, str] = self.get_device_list() if try_all_devices else {}
+        candidates = []
+
+        if device_idx is not None:
+            candidates.append(device_idx)
+
+        candidates.extend(idx for idx in devices.keys() if idx not in candidates)
+
+        # If no index was specified and no devices were listed, try the default.
+        if not candidates:
+            candidates = [None]
+
         last_error = None
 
+        for idx in candidates:
+            self._device_idx = idx
+            last_error = self._connect_device(
+                device_idx=idx,
+                max_attempts=max_attempts,
+                retry_delay=retry_delay,
+            )
+
+            if last_error is None:
+                return
+
+            log_message(f"Could not connect to device {idx}; trying another device...")
+
+        raise RuntimeError(
+            f"Could not connect to any camera after {max_attempts} attempts per device."
+        ) from last_error
+
+    def _connect_device(
+        self,
+        device_idx: int | None = None,
+        max_attempts: int = 3,
+        retry_delay: float = 1.0,
+    ):
         for attempt in range(1, max_attempts + 1):
             candidate = None
             try:
@@ -163,9 +200,6 @@ class GelSightMini:
                     if index not in devices:
                         raise RuntimeError(f"No camera at index {index}.")
                     device_id = devices[index]
-                
-                elif device_id is None:
-                    device_id = 0
 
                 if device_id is None:
                     raise RuntimeError("Resolved camera device is None.")
@@ -178,9 +212,12 @@ class GelSightMini:
 
                 self.camera = candidate
                 self._device_selected = True
-                
-                log_message(f"Camera opened successfully on attempt {attempt}/{max_attempts}.")
-                return
+
+                log_message(
+                    f"Camera opened successfully on attempt {attempt}/{max_attempts}. Device {device_idx}: {device_id}."
+                )
+                last_error = None
+                return last_error
 
             except Exception as e:
                 last_error = e
@@ -190,31 +227,30 @@ class GelSightMini:
                 log_message(f"Camera open attempt {attempt}/{max_attempts} failed: {e}")
                 if attempt < max_attempts:
                     time.sleep(retry_delay)
+                return last_error
 
-        raise RuntimeError(f"Could not connect to camera after {max_attempts} attempts.") from last_error
-    
     def _reconnect_camera(self) -> None:
         log_message("Attempting to reconnect camera...")
-        
+
         if self.camera:
             self.camera.release()
 
         # Give the OS/USB bus significant time to release the handle
-        time.sleep(2.0) 
+        time.sleep(2.0)
         try:
             self.select_device(self._device_idx, max_attempts=3, retry_delay=2.0)
         except Exception as e:
             log_message(f"Reconnection failed: {e}")
 
     def _capture_loop(self):
-        """ Background thread to keep the USB buffer clear and capture latest frames. """
+        """Background thread to keep the USB buffer clear and capture latest frames."""
         last_frame_time = time.time()
-        
+
         while self._running:
             if self.camera is not None:
                 try:
                     frame = self.camera.read_frame()
-                    
+
                     # --- FPS CALCULATION ---
                     now = time.time()
                     dt = now - last_frame_time
@@ -222,7 +258,7 @@ class GelSightMini:
                         self.fps = 1.0 / dt
                     last_frame_time = now
                     # -----------------------
-                    
+
                     with self._frame_lock:
                         self._latest_raw_frame = frame
                 except Exception as e:
@@ -236,9 +272,9 @@ class GelSightMini:
         if not self.camera:
             log_message("Please select a device first!")
             return
-        
-        self.recording = False  
-        
+
+        self.recording = False
+
         # Flush initial black frames
         print("Starting camera stream.")
         for _ in range(10):
@@ -263,7 +299,7 @@ class GelSightMini:
         self.frame_count = 0
 
     def stop(self) -> None:
-        """ Stop the capture thread and release resources. """
+        """Stop the capture thread and release resources."""
         self._running = False
         if self._capture_thread:
             self._capture_thread.join(timeout=1.0)
@@ -308,13 +344,13 @@ class GelSightMini:
 
         with self._frame_lock:
             raw_frame = self._latest_raw_frame
-        
+
         if raw_frame is None:
             if self.camera is None:
                 self._reconnect_camera()
             return None
 
-        # REMOVE the FPS calculation lines from here! 
+        # REMOVE the FPS calculation lines from here!
         # (Delete time_now, dt, self.fps = 1.0 / dt, etc.)
 
         self.current_frame = cv2.cvtColor(raw_frame, cv2.COLOR_BGR2RGB)
