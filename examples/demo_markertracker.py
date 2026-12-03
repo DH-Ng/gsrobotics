@@ -209,8 +209,7 @@ class MarkerTrackerViewWidget(BoxLayout):
     def stop(self):
         if self.event:
             self.event.cancel()
-        if self.main_app.cam_stream.camera:
-            self.main_app.cam_stream.camera.release()
+        self.main_app.cam_stream.stop()
 
     def take_screenshot(self, instance=None):
         self.main_app.cam_stream.save_screenshot(filepath=self.data_folder_path)

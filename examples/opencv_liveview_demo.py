@@ -30,9 +30,8 @@ def show_image():
     nframeavg = 10
     fpsstr = "Calculating..."
 
-    cam.start()
-
     with cam:
+        cam.start()
         while True:
             img = cam.update(1.0)
     
@@ -60,7 +59,6 @@ def show_image():
                 break
             
         cv2.destroyAllWindows()
-        cam.stop()  # Important to stop the background thread!
 
 
 if __name__ == "__main__":

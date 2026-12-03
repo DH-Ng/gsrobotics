@@ -115,8 +115,7 @@ def View3D(config: ConfigModel):
         log_message("Exiting...")
     finally:
         # Release the camera and close windows.
-        if cam_stream.camera is not None:
-            cam_stream.camera.release()
+        cam_stream.stop()
         cv2.destroyAllWindows()
 
 if __name__ == "__main__":

@@ -1,0 +1,3 @@
+# Lets the locally logged-in user reset the GelSight Mini over USB (no replugging).
+# For SSH/headless use, add e.g. GROUP="video" and make sure the user is in that group.
+ACTION!="remove", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="0c45", ATTR{idProduct}=="636d", MODE="0660", TAG+="uaccess"

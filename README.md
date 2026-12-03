@@ -64,6 +64,17 @@ You can list the devices by running:
 
 In most cases when you have one Mini connected to your computer, the device ID is usually 2, because the webcam on your computer is always on device ID 0.
 
+### Recovering a stuck sensor without replugging (Linux)
+If the sensor delivers no frames, `GelSightMini` resets it over USB and retries. This needs write access to the USB
+device. Install the rule once:
+```bash
+sudo cp udev/70-gelsight-mini.rules /etc/udev/rules.d/
+sudo udevadm control --reload
+sudo udevadm trigger --action=add --subsystem-match=usb --attr-match=idVendor=0c45
+```
+Without the rule, the sensor is only closed and reopened after a pause. If another process is using the sensor (e.g. a
+paused debug session), its PID is logged and the sensor is not reset.
+
 ### Windows camera settings
 
 On Windows, you can use the AMCap app to configure the camera settings, see https://docs.arducam.com/UVC-Camera/Quick-Start-for-Different-Systems/Windows/

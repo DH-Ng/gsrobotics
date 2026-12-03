@@ -190,8 +190,7 @@ class DualLiveViewWidget(BoxLayout):
         if self.event:
             self.event.cancel()
         for cam_stream in [self.main_app.cam_stream1, self.main_app.cam_stream2]:
-            if cam_stream.camera:
-                cam_stream.camera.release()
+            cam_stream.stop()
 
     def take_screenshots(self, instance=None):
         for idx, cam_stream in enumerate(

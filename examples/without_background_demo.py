@@ -31,44 +31,45 @@ def show_image():
     nframeavg = 10
     fpsstr = "Calculating..."
 
-    cam.start()
+    # Stops the background thread when leaving the block, also on errors
+    with cam:
+        cam.start()
     
-    print("Waiting for first frame...")
-    while True:
-        img = cam.update(1.0)
+        print("Waiting for first frame...")
+        while True:
+            img = cam.update(1.0)
 
-        if img is not None:
-            # Subtract Background image
-            abs_diff = cv2.absdiff(img, cam.background_img)
-            cv2.imshow("abs_diff", cv2.cvtColor(abs_diff, cv2.COLOR_RGB2BGR))
+            if img is not None:
+                # Subtract Background image
+                abs_diff = cv2.absdiff(img, cam.background_img)
+                cv2.imshow("abs_diff", cv2.cvtColor(abs_diff, cv2.COLOR_RGB2BGR))
             
-            # img = img - cam.background_img
-            img = cv2.subtract(img, cam.background_img)
+                # img = img - cam.background_img
+                img = cv2.subtract(img, cam.background_img)
             
-            # Use the FPS calculated inside the GelSightMini class
-            fpsstr = f"{cam.fps:.1f} FPS"
+                # Use the FPS calculated inside the GelSightMini class
+                fpsstr = f"{cam.fps:.1f} FPS"
 
-            imbgr = cv2.cvtColor(img, cv2.COLOR_RGB2BGR)
-            cv2.putText(
-                imbgr, fpsstr, org, font, fontScale, color, thickness, cv2.LINE_AA
-            )
-            cv2.imshow("frame_rgb", imbgr)
-        else:
-            # Optional: print a message if the camera is struggling to provide frames
-            # print("Waiting for frame...")
-            pass
+                imbgr = cv2.cvtColor(img, cv2.COLOR_RGB2BGR)
+                cv2.putText(
+                    imbgr, fpsstr, org, font, fontScale, color, thickness, cv2.LINE_AA
+                )
+                cv2.imshow("frame_rgb", imbgr)
+            else:
+                # Optional: print a message if the camera is struggling to provide frames
+                # print("Waiting for frame...")
+                pass
 
-        if cv2.waitKey(1) == ord("q"):
-            end = datetime.datetime.now()
-            total_time = end - start
-            if counter > 0:
-                avg_time = total_time.total_seconds() / counter * 1000
-                fps = 1000 / avg_time
-                print(f"Avg Time: {avg_time:.2f}ms, Avg FPS: {fps:.2f}")
-            break
+            if cv2.waitKey(1) == ord("q"):
+                end = datetime.datetime.now()
+                total_time = end - start
+                if counter > 0:
+                    avg_time = total_time.total_seconds() / counter * 1000
+                    fps = 1000 / avg_time
+                    print(f"Avg Time: {avg_time:.2f}ms, Avg FPS: {fps:.2f}")
+                break
 
     cv2.destroyAllWindows()
-    cam.stop() # Important to stop the background thread!
 
 if __name__ == "__main__":
     show_image()
