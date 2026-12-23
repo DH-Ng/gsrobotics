@@ -206,6 +206,7 @@ class GelSightMini:
         self._device_path: str | None = None
         self._frame_lock = threading.Lock()
         self._latest_raw_frame = None
+        self._latest_frame_time = 0.0  # time.monotonic() of _latest_raw_frame
 
         # Release the camera on normal exit and on uncaught exceptions
         # (cannot cover SIGKILL, e.g. "Stop" in the VS Code debugger).
@@ -405,7 +406,14 @@ class GelSightMini:
                 stop_event=stop_event,
             )
             if error is None:
-                return
+                try:
+                    # the first frames after opening are black, don't publish them
+                    self._read_settled_frame()
+                    return
+                except Exception as e:
+                    log_message(f"No frames after reconnecting: {e}")
+                    camera, self.camera = self.camera, None
+                    camera.release()
             delay = min(delay * 2, 10.0)
 
     def _capture_loop(self, stop_event: threading.Event) -> None:
@@ -435,6 +443,7 @@ class GelSightMini:
 
                 with self._frame_lock:
                     self._latest_raw_frame = frame
+                    self._latest_frame_time = time.monotonic()
         finally:
             camera, self.camera = self.camera, None
             if camera is not None:
@@ -542,6 +551,16 @@ class GelSightMini:
             self.video_writer = None
             log_message(f"Recording saved to {self.record_filepath}")
             self.record_filepath = None
+
+    def frame_age(self) -> float:
+        """Seconds since the newest frame was captured, inf if there is none.
+
+        :meth:`update` returns the last frame as long as a read is blocked, use this to detect that.
+        """
+        with self._frame_lock:
+            if self._latest_raw_frame is None:
+                return float("inf")
+            return time.monotonic() - self._latest_frame_time
 
     def update(self, dt: float) -> Optional[MatLike]:
         if not self._device_selected:
